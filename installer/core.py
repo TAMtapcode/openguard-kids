@@ -222,6 +222,9 @@ def install_server(s: System, p: Paths, progress: Progress, copy_files: bool = T
         else:
             s.write_text(p.public_desktop / "Bảng điều khiển OGK.url", fallback_shortcut)
             s.write_text(p.start_menu / "Bảng điều khiển phụ huynh.url", fallback_shortcut)
+        s.reg_set(RUN_KEY, "OpenGuardKidsServerTray", f'"{p.exe}" server-tray')   # khay máy bố mẹ tự hiện khi đăng nhập
+        if s.exists(p.exe):   # hiện ngay, không phải đợi đăng nhập lại
+            s.run(["powershell", "-NoProfile", "-Command", f"Start-Process -FilePath '{p.exe}' -ArgumentList 'server-tray'"], timeout=20)
         register_uninstall(s, p)
         ip = (local_ips() or ["127.0.0.1"])[0]
         progress(100, "Xong!")
@@ -349,6 +352,8 @@ def uninstall(s: System, p: Paths, progress: Progress, keep_data: bool = False):
         s.run(["sc.exe", "delete", name])
     progress(55, "Đang gỡ các mục khỏi Windows…")
     s.reg_delete_value(RUN_KEY, "OpenGuardKidsTray")
+    s.reg_delete_value(RUN_KEY, "OpenGuardKidsServerTray")
+    s.run(["taskkill", "/F", "/IM", "ogk.exe", "/FI", f"PID ne {os.getpid()}"])   # đóng biểu tượng khay còn chạy
     s.reg_delete_key(UNINSTALL_KEY)
     for rule in FW_RULES:
         s.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={rule}"])

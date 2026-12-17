@@ -1,6 +1,8 @@
 """Icon khay cho máy chủ trên máy bố mẹ: chạy server và hiển thị rõ trạng thái minh bạch."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -31,6 +33,13 @@ def _show_transparency_info(icon):
         pass
 
 
+def _service_installed() -> bool:
+    """Máy đã cài bằng OGK-Setup thì dịch vụ Windows đã chạy máy chủ, khay không được mở thêm máy chủ thứ hai."""
+    if sys.platform != "win32":
+        return False
+    return subprocess.run(["sc.exe", "query", "OpenGuardKidsServer"], capture_output=True, creationflags=0x08000000).returncode == 0
+
+
 def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, https: bool = True):
     import pystray  # import muộn: tránh sập khi môi trường không có GUI/tray
 
@@ -41,7 +50,9 @@ def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, 
         kwargs={"host": host, "port": port, "https": https, "stop_event": stop_evt},
         daemon=True,
     )
-    srv_thread.start()
+    own_server = not _service_installed()
+    if own_server:
+        srv_thread.start()
 
     scheme = "https" if https else "http"
     dashboard_url = f"{scheme}://localhost:{port}"
@@ -65,11 +76,12 @@ def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, 
     menu = pystray.Menu(
         pystray.MenuItem("Mở bảng điều khiển", _open_dashboard, default=True),
         pystray.MenuItem("Thông tin minh bạch", _on_info),
-        pystray.MenuItem("Tắt", _on_exit),
+        pystray.MenuItem("Tắt" if own_server else "Ẩn biểu tượng", _on_exit),
     )
     icon = pystray.Icon("OGKServer", _make_icon(), f"Open Guardian Kids Server ({scheme.upper()} :{port})", menu)
     try:
         icon.run()
     finally:
         stop_evt.set()
-        srv_thread.join(timeout=5)
+        if own_server:
+            srv_thread.join(timeout=5)
