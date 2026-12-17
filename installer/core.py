@@ -162,9 +162,34 @@ def _cleanup_stray_agent_on_parent(s: System, p: Paths):
             pass
 
 
+# ---------------------------------------------------------------- khóa bằng PIN trên máy của con
+MIN_PIN = 4
+NO_PIN_YET = ("Máy của con này chưa đặt mã PIN phụ huynh nên chưa gỡ được. Bố mẹ hãy tạo mã cài đặt mới trên bảng điều khiển, "
+              "chạy lại OGK-Setup.exe, chọn “Máy của con” để đặt PIN, rồi gỡ bằng PIN đó.")
+
+
+def is_child_machine(p: Paths) -> bool:
+    return (p.agent_home / "config.json").exists()
+
+
+def check_parent_pin(p: Paths, pin: str):
+    """Máy bố mẹ: không hỏi gì. Máy của con: phải đúng PIN phụ huynh."""
+    if not is_child_machine(p):
+        return
+    from agent.config import AgentConfig, verify_pin
+    stored = AgentConfig.load(p.agent_home).parent_pin_hash
+    if not stored:
+        raise InstallError(NO_PIN_YET)
+    if not verify_pin((pin or "").strip(), stored):
+        raise InstallError("Mã PIN phụ huynh không đúng.")
+
+
 # ---------------------------------------------------------------- máy của bố mẹ
-def install_server(s: System, p: Paths, progress: Progress, copy_files: bool = True) -> dict:
+def install_server(s: System, p: Paths, progress: Progress, copy_files: bool = True, parent_pin: str = "") -> dict:
     _need_admin(s)
+    if is_child_machine(p) and not parent_pin:
+        raise InstallError("Máy này đang là máy của con. Hãy gỡ Open Guardian Kids (cần PIN phụ huynh) rồi mới cài máy bố mẹ.")
+    check_parent_pin(p, parent_pin)   # không cho cài đè vai trò “máy bố mẹ” lên máy con để thoát quản lý
     fresh = not s.exists(p.install_dir)
     try:
         if copy_files:
@@ -172,6 +197,7 @@ def install_server(s: System, p: Paths, progress: Progress, copy_files: bool = T
             copy_program(s, p, SERVICE_SERVER)
         progress(15, "Đang đảm bảo máy bố mẹ không chạy bộ lọc/khóa của máy con…")
         _cleanup_stray_agent_on_parent(s, p)
+        s.remove_file(p.agent_home / "config.json")   # máy này không còn là máy con
         progress(25, "Đang tạo chứng chỉ bảo mật cho gia đình…")
         s.makedirs(p.server_data)
         s.secure_dir(p.server_data, users_read=False)  # dữ liệu và khóa chỉ SYSTEM/Administrators đọc được
@@ -201,7 +227,7 @@ def install_server(s: System, p: Paths, progress: Progress, copy_files: bool = T
             cmd_path = p.install_dir / "open_dashboard.cmd"
             lnk_desktop = p.public_desktop / "Bảng điều khiển OGK.lnk"
             lnk_menu = p.start_menu / "Bảng điều khiển phụ huynh.lnk"
-            s.write_text(cmd_path, f'@echo off\r\nnet start {SERVICE_SERVER} >nul 2>&1\r\ntimeout /t 1 /nobreak >nul\r\nstart "" "{url}"\r\n')
+            s.write_text(cmd_path, f'@echo off\r\nnet start {SERVICE_SERVER} >nul 2>&1\r\ntimeout /t 1 /nobreak >nul\r\nstart "" "{p.exe}" server-tray\r\nstart "" "{url}"\r\n')
             s.write_text(p.public_desktop / "Bảng điều khiển OGK.url", fallback_shortcut)
             s.write_text(p.start_menu / "Bảng điều khiển phụ huynh.url", fallback_shortcut)
             ps_lnk = (
@@ -287,6 +313,12 @@ def install_child(s: System, p: Paths, progress: Progress, install_code: str, se
     if not accept:
         raise InstallError("Cần tích xác nhận bạn là cha/mẹ hoặc người giám hộ hợp pháp và đồng ý trước khi cài đặt.")
     _need_admin(s)
+    if len((parent_pin or "").strip()) < MIN_PIN:
+        raise InstallError(f"Hãy đặt mã PIN phụ huynh (ít nhất {MIN_PIN} ký tự). Cần mã này để tắt hoặc gỡ OGK trên máy của con.")
+    if is_child_machine(p):
+        from agent.config import AgentConfig
+        if AgentConfig.load(p.agent_home).parent_pin_hash:   # chưa có PIN thì cho đặt mới
+            check_parent_pin(p, parent_pin)
     try:
         enroll_code, check = parse_install_code(install_code)
     except InstallCodeError as e:
@@ -340,8 +372,9 @@ def install_child(s: System, p: Paths, progress: Progress, install_code: str, se
 
 
 # ---------------------------------------------------------------- gỡ cài đặt
-def uninstall(s: System, p: Paths, progress: Progress, keep_data: bool = False):
+def uninstall(s: System, p: Paths, progress: Progress, keep_data: bool = False, parent_pin: str = ""):
     _need_admin(s)
+    check_parent_pin(p, parent_pin)
     progress(10, "Đang dừng các dịch vụ…")
     for name in (SERVICE_AGENT, SERVICE_SERVER):
         s.run(["sc.exe", "stop", name])

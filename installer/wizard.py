@@ -141,7 +141,8 @@ class Wizard:
         e.focus_set()
         self.code_msg = self.label(self.body, "", 10, color=MUTED)
         self.code_msg.pack(anchor="w", pady=(4, 6))
-        self.field(self.body, "Mã PIN / mật khẩu tắt nhanh của bố mẹ (dùng khi muốn tắt trên máy con kể cả lúc mất mạng)", self.pin_var, show="•", width=26)
+        self.field(self.body, "Đặt mã PIN phụ huynh (bắt buộc, từ 4 ký tự; cần để tắt hoặc gỡ trên máy con; cài lại thì nhập PIN cũ)", self.pin_var, show="•", width=26)
+        self.pin_var.trace_add("write", lambda *_: self.refresh_child())
         self.check(CONSENT, self.ok_var, self.refresh_child).pack(anchor="w", pady=(8, 4))
         self.adv_open = False
         self.adv_link = self.label(self.body, "▸ Nâng cao", 10, color=GREEN)
@@ -181,7 +182,7 @@ class Wizard:
         except InstallCodeError as e:
             self.code_msg.config(text="" if not self.code_var.get().strip() else str(e), fg=RED if self.code_var.get().strip() else MUTED)
         if self.nextbtn:
-            self.nextbtn.config(state="normal" if (ok_code and self.ok_var.get()) else "disabled")
+            self.nextbtn.config(state="normal" if (ok_code and self.ok_var.get() and len(self.pin_var.get().strip()) >= core.MIN_PIN) else "disabled")
 
     def start_child(self):
         users = [self.user_var.get().strip()] if self.scope_var.get() == "one" and self.user_var.get().strip() else []
@@ -269,7 +270,7 @@ class Wizard:
     def done_child(self, info):
         self._done(f"Đã cài xong cho {info['child']}", ["Biểu tượng chiếc lá xanh sẽ hiện ở góc phải thanh taskbar khi con đăng nhập.",
                    "Từ giờ bố mẹ có thể xem và đặt giới hạn từ bảng điều khiển.",
-                   "Gỡ cài đặt bất cứ lúc nào ở Settings → Apps → Open Guardian Kids (cần quyền quản trị)."])
+                   "Gỡ cài đặt bất cứ lúc nào ở Settings → Apps → Open Guardian Kids (cần quyền quản trị và mã PIN phụ huynh)."])
 
     # ------------------------------------------------------------- gỡ cài đặt
     def show_uninstall(self):
@@ -279,8 +280,11 @@ class Wizard:
             self.label(self.body, "•  " + t, 11).pack(anchor="w", pady=2)
         self.keep = self.bv()
         self.check("Giữ lại dữ liệu (báo cáo, cài đặt) để dùng lại sau", self.keep).pack(anchor="w", pady=14)
-        self.nav(self.root.destroy, "Gỡ cài đặt", lambda: self.run_task("Đang gỡ cài đặt…", lambda pr: core.uninstall(self.s, self.p, pr, self.keep.get()),
-                                                                          lambda _: self._done("Đã gỡ Open Guardian Kids", ["Cảm ơn bạn đã dùng."])))
+        self.un_pin = self.sv()
+        if core.is_child_machine(self.p):
+            self.field(self.body, "Mã PIN phụ huynh", self.un_pin, show="•", width=26)
+        self.nav(self.root.destroy, "Gỡ cài đặt", lambda: self.run_task("Đang gỡ cài đặt…", lambda pr: core.uninstall(self.s, self.p, pr, self.keep.get(), self.un_pin.get()),
+                                                                          lambda _: self._done("Đã gỡ Open Guardian Kids", ["Cảm ơn bạn đã dùng."]), retry=self.show_uninstall))
 
 
 # ====================================================================== dòng lệnh / cài im lặng
@@ -289,13 +293,13 @@ def silent(args) -> int:
     pr = lambda pct, text: print(f"[{pct:3d}%] {text}", flush=True)
     try:
         if args.mode == "parent":
-            info = core.install_server(s, p, pr)
+            info = core.install_server(s, p, pr, parent_pin=args.parent_pin or "")
             print("Bảng điều khiển:", info["lan_url"])
         elif args.mode == "child":
             info = core.install_child(s, p, pr, args.code, args.server, [u for u in (args.users or "").split(",") if u], accept=args.accept, parent_pin=args.parent_pin or "")
             print("Đã cài cho", info["child"])
         elif args.mode == "uninstall":
-            core.uninstall(s, p, pr, args.keep_data)
+            core.uninstall(s, p, pr, args.keep_data, args.parent_pin or "")
         else:
             print("Cài im lặng hỗ trợ: --mode parent | child | uninstall")
             return 2

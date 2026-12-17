@@ -40,8 +40,29 @@ def _service_installed() -> bool:
     return subprocess.run(["sc.exe", "query", "OpenGuardKidsServer"], capture_output=True, creationflags=0x08000000).returncode == 0
 
 
+def _run_as_admin(exe: str, args: str):
+    """Hiện hộp thoại UAC của Windows rồi chạy lệnh với quyền quản trị."""
+    import ctypes
+    ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, args, None, 0 if exe == "sc.exe" else 1)
+
+
+def _already_running() -> bool:
+    """Chỉ cho một icon khay trong mỗi phiên đăng nhập (mutex tự giải phóng khi tiến trình thoát)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.CreateMutexW(None, False, "Local\\OGKServerTray")
+    err = ctypes.get_last_error()
+    # 183: đã tồn tại; 5: do bản chạy quyền quản trị tạo nên không mở được
+    return err == 183 or (not handle and err == 5)
+
+
 def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, https: bool = True):
     import pystray  # import muộn: tránh sập khi môi trường không có GUI/tray
+
+    if _already_running():
+        return
 
     stop_evt = threading.Event()
     srv_thread = threading.Thread(
@@ -73,7 +94,13 @@ def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, 
         if icon is not None:
             icon.stop()
 
+    service_items = [] if own_server else [
+        pystray.MenuItem("Bật máy chủ", lambda: _run_as_admin("sc.exe", "start OpenGuardKidsServer")),
+        pystray.MenuItem("Tắt máy chủ", lambda: _run_as_admin("sc.exe", "stop OpenGuardKidsServer")),
+        pystray.MenuItem("Gỡ cài đặt…", lambda: _run_as_admin(sys.executable, "uninstall")),
+    ]
     menu = pystray.Menu(
+        *service_items,
         pystray.MenuItem("Mở bảng điều khiển", _open_dashboard, default=True),
         pystray.MenuItem("Thông tin minh bạch", _on_info),
         pystray.MenuItem("Tắt" if own_server else "Ẩn biểu tượng", _on_exit),

@@ -48,7 +48,7 @@ def test_install_server_does_everything_automatically(parent_pc):
 def test_install_requires_admin_and_changes_nothing(tmp_path):
     s = FakeSystem(tmp_path, admin=False)
     for fn in (lambda: install_server(s, s.paths, lambda *_: None),
-               lambda: install_child(s, s.paths, lambda *_: None, "ABCD-2345-AAAA-AAAA", accept=True)):
+               lambda: install_child(s, s.paths, lambda *_: None, "ABCD-2345-AAAA-AAAA", accept=True, parent_pin="1234")):
         with pytest.raises(InstallError, match="quyền quản trị"):
             fn()
     assert not s.paths.install_dir.exists() and s.commands == []
@@ -68,7 +68,7 @@ def test_child_finds_parent_pc_automatically_and_pairs_with_one_code(parent_pc, 
     cs = FakeSystem(tmp_path / "child")
     cs.paths.discovery_port = ps.paths.discovery_port                          # cùng "mạng LAN" với máy bố mẹ
     msgs = []
-    res = install_child(cs, cs.paths, lambda pct, t: msgs.append(t), code, accept=True, allow_insecure=False)
+    res = install_child(cs, cs.paths, lambda pct, t: msgs.append(t), code, accept=True, parent_pin="1234", allow_insecure=False)
     assert res["child"] == "Bin" and res["server"] == f"https://127.0.0.1:{ps.paths.port}"
     assert any("✓" in m for m in msgs)                                         # báo "đã xác nhận đúng máy của bố mẹ"
     cfg = AgentConfig.load(cs.paths.agent_home)
@@ -87,25 +87,25 @@ def test_wrong_code_is_rejected_before_touching_the_machine(parent_pc, tmp_path)
     forged = f"{enroll}{fingerprint_check('00' * 32)}"                         # máy giả mạo: mã xác thực chứng chỉ sai
     cs = FakeSystem(tmp_path / "child")
     with pytest.raises(InstallError, match="không khớp"):
-        install_child(cs, cs.paths, lambda *_: None, forged, server=f"https://127.0.0.1:{ps.paths.port}", accept=True)
+        install_child(cs, cs.paths, lambda *_: None, forged, server=f"https://127.0.0.1:{ps.paths.port}", accept=True, parent_pin="1234")
     assert not cs.paths.install_dir.exists() and not any(c[:2] == ["sc.exe", "create"] for c in cs.commands)
     with pytest.raises(InstallError, match="16 ký tự"):
-        install_child(cs, cs.paths, lambda *_: None, "ABCD-23", accept=True)
+        install_child(cs, cs.paths, lambda *_: None, "ABCD-23", accept=True, parent_pin="1234")
     with pytest.raises(InstallError, match="xác nhận"):
         install_child(cs, cs.paths, lambda *_: None, code, accept=False)
     with pytest.raises(InstallError, match="Không tìm thấy máy của bố mẹ"):
         cs.paths.discovery_port = 1   # không ai trả lời
-        install_child(cs, cs.paths, lambda *_: None, code, accept=True)
+        install_child(cs, cs.paths, lambda *_: None, code, accept=True, parent_pin="1234")
 
 
 def test_used_code_gives_friendly_error_and_rolls_back(parent_pc, tmp_path):
     ps, *_ = parent_pc
     code = child_code(ps)
     c1 = FakeSystem(tmp_path / "c1")
-    install_child(c1, c1.paths, lambda *_: None, code, server=f"https://127.0.0.1:{ps.paths.port}", accept=True)
+    install_child(c1, c1.paths, lambda *_: None, code, server=f"https://127.0.0.1:{ps.paths.port}", accept=True, parent_pin="1234")
     c2 = FakeSystem(tmp_path / "c2")
     with pytest.raises(InstallError, match="đã hết hạn.*tạo mã mới"):
-        install_child(c2, c2.paths, lambda *_: None, code, server=f"https://127.0.0.1:{ps.paths.port}", accept=True)
+        install_child(c2, c2.paths, lambda *_: None, code, server=f"https://127.0.0.1:{ps.paths.port}", accept=True, parent_pin="1234")
     assert not c2.paths.install_dir.exists()                                    # hoàn tác sạch
 
 
@@ -114,12 +114,12 @@ def test_uninstall_removes_everything_and_restores_network(tmp_path, monkeypatch
     s = FakeSystem(tmp_path, with_own_exe=True)
     try:
         install_server(s, s.paths, lambda *_: None)
-        install_child(s, s.paths, lambda *_: None, child_code(s), server=f"https://127.0.0.1:{s.paths.port}", accept=True, copy_files=False)
+        install_child(s, s.paths, lambda *_: None, child_code(s), server=f"https://127.0.0.1:{s.paths.port}", accept=True, parent_pin="1234", copy_files=False)
     finally:
         s.shutdown()
     s.commands.clear()
     steps = []
-    uninstall(s, s.paths, lambda pct, t: steps.append(pct))
+    uninstall(s, s.paths, lambda pct, t: steps.append(pct), parent_pin="1234")
     assert steps[-1] == 100
     assert s.has("sc.exe", "delete", SERVICE_AGENT) and s.has("sc.exe", "delete", SERVICE_SERVER)
     assert any(c[1:3] == ["agent", "restore"] for c in s.commands)                   # trả lại DNS gốc trước khi xóa chương trình
@@ -135,7 +135,7 @@ def test_uninstall_can_keep_data(tmp_path):
     s.paths.server_data.mkdir(parents=True)
     (s.paths.install_dir).mkdir(parents=True)
     (s.paths.install_dir / "ogk.exe").write_text("x")
-    uninstall(s, s.paths, lambda *_: None, keep_data=True)
+    uninstall(s, s.paths, lambda *_: None, keep_data=True, parent_pin="1234")
     assert s.paths.agent_home.exists() and s.paths.server_data.exists()
 
 

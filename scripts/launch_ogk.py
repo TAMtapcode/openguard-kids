@@ -88,6 +88,10 @@ def main(argv=None) -> int:
             print("Cách dùng: ogk.exe set-parent-pin <MA_PIN_MOI>")
             return 2
         cfg = AgentConfig.load()
+        from agent.config import verify_pin
+        if not verify_pin(rest[1] if len(rest) > 1 else "", cfg.parent_pin_hash):
+            print("Cần PIN cũ: ogk.exe set-parent-pin <PIN_MOI> <PIN_CU>. Chưa có PIN thì cài lại bằng mã cài đặt mới.")
+            return 2
         cfg.parent_pin_hash = hash_pin(pin)
         cfg.save()
         print("Đã cập nhật mã PIN phụ huynh thành công.")
