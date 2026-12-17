@@ -17,6 +17,7 @@ from .classifier import DomainFilter
 from .clock import TrustedClock
 from .config import VERSION, AgentConfig
 from .dns_proxy import DnsProxy
+from .rule_loader import LocalRules
 from .ipc import IpcServer, load_or_create_token
 from .policy_engine import Decision, Enforcer, Policy, UsageAccountant, local_dt
 from .process_guard import ProcessGuard
@@ -72,10 +73,15 @@ class Engine:
         self._stop, self._wake = threading.Event(), threading.Event()
         self._threads: list = []
         host = urlparse(cfg.server_url).hostname if cfg.server_url else None
+        self.local_rules = LocalRules(cfg.home)
+        self.local_rules.reload_if_changed()
         self.domain_filter = DomainFilter(lambda: self.policy, self.group_exhausted, self.is_stale,
-                                          extra_exempt={host} if host else set(), suspended=lambda: self.suspended or not self.applies)
+                                          extra_exempt={host} if host else set(), suspended=lambda: self.suspended or not self.applies,
+                                          get_local_rules=lambda: self.local_rules,
+                                          is_default_deny=lambda: bool(self.cfg.dns_default_deny))
         kw = {k: v for k, v in (("source", process_source), ("killer", killer)) if v}
-        self.guard = ProcessGuard(lambda: self.policy, self.group_exhausted, lambda: self.suspended or not self.applies, **kw)
+        self.guard = ProcessGuard(lambda: self.policy, self.group_exhausted, lambda: self.suspended or not self.applies,
+                                  get_local_rules=lambda: self.local_rules, **kw)
         self.dns = DnsProxy(self.domain_filter, cfg.upstream_dns, cfg.dns_host, cfg.dns_port, lambda: self.policy,
                             self._on_dns_block, self._on_dns_query)
         self.ipc: IpcServer | None = None
@@ -133,15 +139,11 @@ class Engine:
         """Từ chối chính sách sai chữ ký, sai thiết bị hoặc phiên bản cũ hơn (chống phát lại)."""
         with self.lock:
             doc = env.get("policy", {})
-            if not isinstance(doc, dict) or not self.policy_key or not verify(doc, env.get("sig", ""), self.policy_key):
+            if not self.policy_key or not verify(doc, env.get("sig", ""), self.policy_key):
                 self.notify("integrity", "Chính sách không hợp lệ", "Máy từ chối một chính sách có chữ ký sai và tiếp tục dùng bản trước.")
                 log.warning("policy signature rejected")
                 return False
-            try:
-                doc_ver = int(doc["version"])
-            except (KeyError, TypeError, ValueError):
-                return False
-            if doc.get("device_id") != self.cfg.device_id or (self.policy and doc_ver < self.policy.version):
+            if doc.get("device_id") != self.cfg.device_id or (self.policy and doc["version"] < self.policy.version):
                 return False
             self.store.kv_set("policy_env", json.dumps(env))
             self.policy = Policy(doc)
@@ -366,6 +368,11 @@ class Engine:
             self._dom_last[sld] = mono
 
     def _housekeeping(self, mono, day):
+        if getattr(self, "local_rules", None) and self.local_rules.reload_if_changed():
+            try:
+                self.dns.flush_cache()
+            except Exception:
+                pass
         if mono - self._last_flush >= 10:
             self._last_flush = mono
             self.acc.flush()
@@ -796,9 +803,9 @@ class Engine:
 
     def _sync_loop(self):
         while not self._stop.is_set():
-            self._wake.clear()
             self.sync_once()
             self._wake.wait(self.cfg.heartbeat_interval)
+            self._wake.clear()
 
     def stop(self):
         self._stop.set()

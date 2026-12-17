@@ -92,9 +92,11 @@ def default_killer(pid: int) -> bool:
 
 class ProcessGuard:
     def __init__(self, get_policy, group_exhausted=lambda g: False, is_suspended=lambda: False,
-                 source=default_source, killer=default_killer, hasher=sha256_file):
+                 source=default_source, killer=default_killer, hasher=sha256_file,
+                 get_local_rules=lambda: None):
         self._policy, self._exhausted, self._suspended = get_policy, group_exhausted, is_suspended
         self._source, self._killer, self._hasher = source, killer, hasher
+        self._local_rules = get_local_rules
         self._hash_cache: dict = {}
         self._handled: set = set()
         self._own_pid = os.getpid()
@@ -140,8 +142,11 @@ class ProcessGuard:
                 continue
             sha = self._hash(pr.exe) if need_hash and not self._is_system_path(pr.exe) else None
             reason = group = None
-            if p.app_mode == "allowlist":
-                if not self._is_system_path(pr.exe) and not self._match(p.app_allowed, pr.name, sha):
+            lr = self._local_rules()
+            if lr is not None and pr.name in lr.apps_block:
+                reason, group = "blocklist", p.app_group(pr.name)
+            elif p.app_mode == "allowlist":
+                if not self._is_system_path(pr.exe) and not self._match(p.app_allowed, pr.name, sha) and not (lr is not None and pr.name in lr.apps_allow):
                     reason = "allowlist"
             else:
                 e = self._match(p.app_blocked, pr.name, sha)

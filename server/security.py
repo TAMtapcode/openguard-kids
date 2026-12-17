@@ -28,23 +28,17 @@ def verify_password(h: str | None, p: str) -> bool:
         return False
 
 
-PW_MIN = 10  # F5: Bắt buộc tối thiểu 10 ký tự
-_COMMON_PW = {
-    "1234567890", "0987654321", "1111111111", "0000000000", "password12", "password123",
-    "qwertyuiop", "qwerty1234", "abc1234567", "abcd123456", "1qaz2wsx3e", "iloveyou12",
-    "matkhau123", "matkhau1234", "admin12345", "1231231231", "8888888888", "6666666666",
-}
+PW_MIN = 4  # Đơn giản, dễ nhớ: 4–6 ký tự
+PW_MAX = 6
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,59}$")
 
 
 def password_problem(p: str) -> str | None:
     if len(p) < PW_MIN:
-        return f"Mật khẩu cần tối thiểu {PW_MIN} ký tự."
-    if len(p) > 200:
-        return "Mật khẩu quá dài (tối đa 200 ký tự)."
-    if len(set(p)) < 4 or p.lower() in _COMMON_PW:
-        return "Mật khẩu quá dễ đoán, hãy chọn mật khẩu khác."
+        return f"Mật khẩu cần tối thiểu {PW_MIN} ký tự (4–6 ký tự)."
+    if len(p) > PW_MAX:
+        return f"Mật khẩu tối đa {PW_MAX} ký tự cho dễ nhớ (4–6 ký tự)."
     return None
 
 

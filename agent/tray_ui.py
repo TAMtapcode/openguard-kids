@@ -353,6 +353,18 @@ class TrayApp:
             self._update_lock_labels(s)
             self._schedule_lock_guard()
             return
+        # Không đè topmost / cướp focus khi hộp thoại tắt OGK (Phụ huynh) đang mở
+        stop_win = getattr(self, "_stop_win", None)
+        if stop_win is not None:
+            try:
+                if stop_win.winfo_exists():
+                    self.lock_win.attributes("-topmost", False)
+                    stop_win.attributes("-topmost", True)
+                    stop_win.lift()
+                    self._schedule_lock_guard()
+                    return
+            except Exception:
+                pass
         try:
             hwnd = self.lock_win.winfo_id()
             if not self.platform.is_window_on_current_desktop(hwnd):
@@ -493,12 +505,37 @@ class TrayApp:
         w.configure(bg=BG, padx=22, pady=18)
         w.geometry("460x390")
         w.resizable(False, False)
+        if self.lock_win is not None:
+            try:
+                if self.lock_win.winfo_exists():
+                    self.lock_win.attributes("-topmost", False)
+                    w.transient(self.lock_win)
+            except Exception:
+                pass
         w.attributes("-topmost", True)
+        w.lift()
+        w.focus_force()
         try:
             w.update_idletasks()
             self.platform.bring_window_to_front(w.winfo_id())
         except Exception:
             pass
+
+        def _on_close_stop():
+            try:
+                w.destroy()
+            except Exception:
+                pass
+            self._stop_win = None
+            if self.lock_win is not None:
+                try:
+                    if self.lock_win.winfo_exists():
+                        self.lock_win.attributes("-topmost", True)
+                        self.lock_win.lift()
+                except Exception:
+                    pass
+
+        w.protocol("WM_DELETE_WINDOW", _on_close_stop)
 
         tk.Label(w, text="🛑 Tắt tạm thời Open Guardian Kids", bg=BG, fg=RED, font=("Segoe UI", 14, "bold")).pack(anchor="w")
         tk.Label(
@@ -576,7 +613,7 @@ class TrayApp:
 
         btn_row = tk.Frame(w, bg=BG)
         btn_row.pack(fill="x", pady=(4, 0))
-        tk.Button(btn_row, text="Hủy", bg=CARD, fg=TEXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=16, pady=7, cursor="hand2", command=w.destroy).pack(side="right", padx=(6, 0))
+        tk.Button(btn_row, text="Hủy", bg=CARD, fg=TEXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=16, pady=7, cursor="hand2", command=_on_close_stop).pack(side="right", padx=(6, 0))
         tk.Button(btn_row, text="🛑 Xác nhận tắt OGK", bg=RED, fg="white", font=("Segoe UI", 10, "bold"), relief="flat", padx=16, pady=7, cursor="hand2", command=do_stop).pack(side="right")
 
     def show_about(self):

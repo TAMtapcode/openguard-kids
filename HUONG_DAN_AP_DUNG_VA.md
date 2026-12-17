@@ -12,4 +12,4 @@
    Set-ExecutionPolicy -Scope Process Bypass -Force
    .\scripts\restore_parent_clean.ps1
    ```
-3. Build lại bộ cài Windows (`.\scriptsuild_windows.ps1`) hoặc chạy trực tiếp server trên máy bố mẹ.
+3. Build lại bộ cài Windows (`.\scripts\build_windows.ps1`) hoặc chạy trực tiếp server trên máy bố mẹ.

@@ -164,6 +164,7 @@ def _cleanup_stray_agent_on_parent(s: System, p: Paths):
 
 # ---------------------------------------------------------------- khóa bằng PIN trên máy của con
 MIN_PIN = 4
+MAX_PIN = 6
 NO_PIN_YET = ("Máy của con này chưa đặt mã PIN phụ huynh nên chưa gỡ được. Bố mẹ hãy tạo mã cài đặt mới trên bảng điều khiển, "
               "chạy lại OGK-Setup.exe, chọn “Máy của con” để đặt PIN, rồi gỡ bằng PIN đó.")
 
@@ -313,8 +314,9 @@ def install_child(s: System, p: Paths, progress: Progress, install_code: str, se
     if not accept:
         raise InstallError("Cần tích xác nhận bạn là cha/mẹ hoặc người giám hộ hợp pháp và đồng ý trước khi cài đặt.")
     _need_admin(s)
-    if len((parent_pin or "").strip()) < MIN_PIN:
-        raise InstallError(f"Hãy đặt mã PIN phụ huynh (ít nhất {MIN_PIN} ký tự). Cần mã này để tắt hoặc gỡ OGK trên máy của con.")
+    _pin_len = len((parent_pin or "").strip())
+    if _pin_len < MIN_PIN or _pin_len > MAX_PIN:
+        raise InstallError(f"Hãy đặt mã PIN phụ huynh từ {MIN_PIN} đến {MAX_PIN} ký tự cho dễ nhớ. Cần mã này để tắt hoặc gỡ OGK trên máy của con.")
     if is_child_machine(p):
         from agent.config import AgentConfig
         if AgentConfig.load(p.agent_home).parent_pin_hash:   # chưa có PIN thì cho đặt mới
