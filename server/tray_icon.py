@@ -1,14 +1,10 @@
-"""Icon khay trên máy bố mẹ: chạy server nền và cho mở nhanh bảng điều khiển.
-
-Chỉ mở `http(s)://localhost:<port>` — không có đường nào từ đây gọi ngược
-lại máy con. Icon khay là lớp UI mỏng: nếu nó đóng, lỗi hay bị ẩn, tiến
-trình máy chủ phía dưới vẫn chạy tiếp; chỉ mục "Thoát" mới thực sự dừng server.
-"""
+"""Icon khay cho máy chủ trên máy bố mẹ: chạy server và hiển thị rõ trạng thái minh bạch."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
 import webbrowser
-from contextlib import suppress
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -30,11 +26,22 @@ def _make_icon() -> Image.Image:
     return img
 
 
-def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, https: bool = True) -> None:
-    import pystray  # import muộn: môi trường không có GUI/tray vẫn chạy được server dạng service
+def _show_transparency_info(icon):
+    try:
+        icon.notify(TRANSPARENCY_NOTE, "Minh bạch — Máy chủ OGK")
+    except Exception:
+        pass
 
-    scheme = "https" if https else "http"
-    dashboard_url = f"{scheme}://localhost:{port}"
+
+def _service_installed() -> bool:
+    """Máy đã cài bằng OGK-Setup thì dịch vụ Windows đã chạy máy chủ, khay không được mở thêm máy chủ thứ hai."""
+    if sys.platform != "win32":
+        return False
+    return subprocess.run(["sc.exe", "query", "OpenGuardKidsServer"], capture_output=True, creationflags=0x08000000).returncode == 0
+
+
+def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, https: bool = True):
+    import pystray  # import muộn: tránh sập khi môi trường không có GUI/tray
 
     stop_evt = threading.Event()
     srv_thread = threading.Thread(
@@ -43,35 +50,38 @@ def run_with_tray_icon(data_dir: Path, host: str = "0.0.0.0", port: int = 8443, 
         kwargs={"host": host, "port": port, "https": https, "stop_event": stop_evt},
         daemon=True,
     )
-    srv_thread.start()
+    own_server = not _service_installed()
+    if own_server:
+        srv_thread.start()
 
-    def open_dashboard(icon=None, item=None):
-        with suppress(Exception):
+    scheme = "https" if https else "http"
+    dashboard_url = f"{scheme}://localhost:{port}"
+    icon = None
+
+    def _open_dashboard(_icon=None, _item=None):
+        try:
             webbrowser.open(dashboard_url)
+        except Exception:
+            pass
 
-    def show_transparency_info(icon, item=None):
-        with suppress(Exception):
-            icon.notify(TRANSPARENCY_NOTE, "Minh bạch — Máy chủ OGK")
+    def _on_info(_icon=None, _item=None):
+        if icon is not None:
+            _show_transparency_info(icon)
 
-    def quit_server(icon, item=None):
+    def _on_exit(_icon=None, _item=None):
         stop_evt.set()
-        with suppress(Exception):
+        if icon is not None:
             icon.stop()
 
     menu = pystray.Menu(
-        pystray.MenuItem("Mở bảng điều khiển (localhost)", open_dashboard, default=True),
-        pystray.MenuItem("Thông tin minh bạch", show_transparency_info),
-        pystray.MenuItem("Thoát", quit_server),
+        pystray.MenuItem("Mở bảng điều khiển", _open_dashboard, default=True),
+        pystray.MenuItem("Thông tin minh bạch", _on_info),
+        pystray.MenuItem("Tắt" if own_server else "Ẩn biểu tượng", _on_exit),
     )
     icon = pystray.Icon("OGKServer", _make_icon(), f"Open Guardian Kids Server ({scheme.upper()} :{port})", menu)
-
     try:
         icon.run()
-    except Exception:
-        pass  # icon khay sập (ví dụ explorer.exe restart) không được kéo server theo
-
-    if stop_evt.is_set():
-        srv_thread.join(timeout=5)
-    else:
-        # Đóng xong, nhưng không phải do người dùng chọn "Thoát": giữ server chạy nền ổn định.
-        srv_thread.join()
+    finally:
+        stop_evt.set()
+        if own_server:
+            srv_thread.join(timeout=5)
