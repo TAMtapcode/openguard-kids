@@ -4,7 +4,7 @@
 - %ProgramData%\OpenGuardKids\rules\domains_block.txt  (blacklist tên miền)
 - %ProgramData%\OpenGuardKids\rules\apps_block.txt     (blacklist tên .exe)
 - %ProgramData%\OpenGuardKids\rules\apps_allow.txt     (whitelist tên .exe)
-Có thể bật chế độ chặn DNS mặc định (dns_default_deny: true trong config.json) để chỉ cho phép các tên miền nằm trong allowlist/file luật.
+Tên miền không khớp luật chặn cụ thể sẽ tiếp tục đi qua bộ phân loại/chính sách; allowlist chỉ ghi đè luật chặn tương ứng.
 """
 from __future__ import annotations
 

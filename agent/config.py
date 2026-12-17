@@ -55,7 +55,6 @@ class AgentConfig:
     require_tray: bool = True         # NT1: không có biểu tượng khay -> agent tự dừng chặn
     ui_grace_sec: float = 90.0
     enable_dns: bool = True
-    dns_default_deny: bool = False    # True = chặn tất cả truy vấn DNS không nằm trong allowlist/file luật
     block_taskmgr: bool = True        # Chặn mở Task Manager trên tài khoản con (bỏ qua nếu là Admin hoặc --dev)
     monitored_users: list = field(default_factory=list)  # rỗng = mọi tài khoản Windows trên máy; ngược lại chỉ các tài khoản này
     parent_pin_hash: str = ""         # Mã PIN/mật khẩu cục bộ của bố mẹ để tắt nhanh trên máy con

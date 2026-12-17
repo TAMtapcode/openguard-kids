@@ -6,6 +6,7 @@ import pytest
 from agent.clock import TrustedClock
 from agent.config import AgentConfig
 from agent.engine import Engine
+from agent.policy_engine import Policy
 from agent.process_guard import ProcInfo
 from agent.store import AgentStore
 from agent.sync_client import Offline, ServerClient
@@ -115,6 +116,20 @@ def test_smart_failsafe_after_stale_days(tmp_path):
     assert eng.is_stale()
     assert eng.domain_filter.check("youtube.com").code == "stale" and eng.domain_filter.check("roblox.com").blocked
     assert not eng.domain_filter.check("khanacademy.org").blocked and not eng.domain_filter.check("truong.edu.vn").blocked
+
+
+def test_legacy_default_deny_config_does_not_block_unmatched_domains(tmp_path):
+    home = tmp_path / "agent"
+    home.mkdir()
+    (home / "config.json").write_text('{"dns_default_deny": true}', encoding="utf-8")
+    cfg = AgentConfig.load(home)
+    eng = Engine(cfg, store=AgentStore(cfg.db_path), platform=FakePlatform())
+
+    assert eng.domain_filter.check("unlisted.example").code == "allow"
+
+    eng.policy = Policy(make_doc(domains={"blocked": ["blocked.example"]}))
+    assert not eng.domain_filter.check("unlisted.example").blocked
+    assert eng.domain_filter.check("blocked.example").blocked
 
 
 def test_manual_lock_survives_restart_and_commands_are_deduplicated(tmp_path):

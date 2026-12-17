@@ -77,8 +77,7 @@ class Engine:
         self.local_rules.reload_if_changed()
         self.domain_filter = DomainFilter(lambda: self.policy, self.group_exhausted, self.is_stale,
                                           extra_exempt={host} if host else set(), suspended=lambda: self.suspended or not self.applies,
-                                          get_local_rules=lambda: self.local_rules,
-                                          is_default_deny=lambda: bool(self.cfg.dns_default_deny))
+                                          get_local_rules=lambda: self.local_rules)
         kw = {k: v for k, v in (("source", process_source), ("killer", killer)) if v}
         self.guard = ProcessGuard(lambda: self.policy, self.group_exhausted, lambda: self.suspended or not self.applies,
                                   get_local_rules=lambda: self.local_rules, **kw)

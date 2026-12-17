@@ -1,5 +1,4 @@
-"""Quyết định chặn/cho phép tên miền. Thứ tự ưu tiên:
-miễn chặn bất biến > luật tên miền của phụ huynh (khớp dài nhất) > DoH > fail-closed quá hạn > nhóm bị chặn > ngân sách nhóm."""
+"""Quyết định chặn/cho phép tên miền theo luật cục bộ và chính sách đã nhận."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,10 +21,10 @@ class Verdict:
 class DomainFilter:
     def __init__(self, get_policy, group_exhausted=lambda g: False, is_stale=lambda: False,
                  extra_exempt=frozenset(), suspended=lambda: False,
-                 get_local_rules=lambda: None, is_default_deny=lambda: False):
+                 get_local_rules=lambda: None):
         self._policy, self._exhausted, self._stale = get_policy, group_exhausted, is_stale
         self.extra_exempt, self._suspended = frozenset(extra_exempt), suspended
-        self._local_rules, self._default_deny = get_local_rules, is_default_deny
+        self._local_rules = get_local_rules
 
     def check(self, qname: str) -> Verdict:
         host = normalize_host(qname)
@@ -44,9 +43,6 @@ class DomainFilter:
                                reason=f"Tên miền {lb} bị chặn theo file luật cục bộ.")
         p = self._policy()
         if p is None:
-            if self._default_deny():
-                return Verdict(True, "parent_block", rule="*", by="Hệ thống (chặn DNS mặc định)",
-                               reason="Chế độ chặn DNS mặc định đang bật: tên miền không nằm trong danh sách cho phép.")
             return Verdict(False, "allow")
         parent_by = f"Phụ huynh ({p.set_by})"
         b, a = match_suffix(host, p.d_blocked), match_suffix(host, p.d_allowed)
@@ -55,9 +51,6 @@ class DomainFilter:
                 return Verdict(False, "parent_allow", rule=a, by=parent_by)
             return Verdict(True, "parent_block", rule=b, by=parent_by,
                            reason=f"Phụ huynh đã chặn tên miền {b}.")
-        if self._default_deny():
-            return Verdict(True, "parent_block", rule="*", by="Hệ thống (chặn DNS mặc định)",
-                           reason="Chế độ chặn DNS mặc định đang bật: tên miền không nằm trong danh sách cho phép.")
         if p.block_doh and match_suffix(host, p.doh):
             return Verdict(True, "doh", rule=host, by="Hệ thống (chống vượt rào DNS-over-HTTPS)",
                            reason="Máy chủ DNS-over-HTTPS có thể dùng để né bộ lọc nên bị chặn.")
