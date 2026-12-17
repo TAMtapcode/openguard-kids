@@ -127,11 +127,11 @@ def test_enroll_code_returns_install_code_with_cert_check(tmp_path):
 
 def test_local_setup_only_from_loopback_and_only_once(tmp_path):
     live = _live(tmp_path, cert_fingerprint=FP)
-    body = {"parent_name": "Mẹ Bin", "email": "me@example.com", "password": "Mat-khau-du-manh-1", "child_name": "Bin", "child_age": 8, "consent": True}
+    body = {"parent_name": "Mẹ Bin", "email": "me@example.com", "password": "Mat123", "child_name": "Bin", "child_age": 8, "consent": True}
     url = f"{live.url}/api/setup/local"
     try:
         assert requests.post(url, json={**body, "consent": False}, timeout=5).status_code == 422
-        assert requests.post(url, json={**body, "password": "ngan"}, timeout=5).status_code == 422
+        assert requests.post(url, json={**body, "password": "abc"}, timeout=5).status_code == 422
         r = requests.post(url, json=body, timeout=5)
         assert r.status_code == 200 and parse_install_code(r.json()["install_code"])[1] == fingerprint_check(FP)
         assert requests.post(url, json=body, timeout=5).status_code == 409                    # đã thiết lập: đóng cửa
@@ -144,7 +144,7 @@ def test_local_setup_rejects_remote_host(tmp_path):
     s = load_settings(db_url=f"sqlite:///{tmp_path / 's.db'}", master_key=b"k" * 32, cookie_secure=False)
     from server.main import create_app
     with TestClient(create_app(s)) as tc:   # TestClient báo host = "testclient", tức là không phải máy chủ local
-        r = tc.post("/api/setup/local", json={"parent_name": "A", "email": "a@b.co", "password": "Mat-khau-du-manh-1", "child_name": "B", "consent": True})
+        r = tc.post("/api/setup/local", json={"parent_name": "A", "email": "a@b.co", "password": "Mat123", "child_name": "B", "consent": True})
         assert r.status_code == 403
 
 

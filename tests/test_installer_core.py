@@ -7,7 +7,7 @@ from installer.core import (RUN_KEY, SERVICE_AGENT, SERVICE_SERVER, UNINSTALL_KE
                             public_networks, uninstall)
 from tests.fake_system import FakeSystem
 
-CHILD = {"parent_name": "Mẹ Bin", "email": "me@example.com", "password": "Mat-khau-du-manh-1", "child_name": "Bin", "child_age": 8, "consent": True}
+CHILD = {"parent_name": "Mẹ Bin", "email": "me@example.com", "password": "Mat123", "child_name": "Bin", "child_age": 8, "consent": True}
 
 
 @pytest.fixture

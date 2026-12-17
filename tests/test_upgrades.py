@@ -10,16 +10,18 @@ from agent.store import AgentStore
 from common.schema import friendly_app_name
 from server import services
 from server.models import Event, now
-from server.security import PW_MIN, password_problem
+from server.security import PW_MAX, PW_MIN, password_problem
 from tests.conftest import bearer
 from tests.helpers import FakeClock, FakePlatform, make_doc
 
 
-def test_password_policy_min_10_chars_f5():
-    assert PW_MIN == 10
-    assert password_problem("Abc123456") is not None
-    assert password_problem("1234567890") is not None
-    assert password_problem("MatKhauAnToan2026") is None
+def test_password_policy_allows_4_to_6_chars():
+    assert PW_MIN == 4
+    assert PW_MAX == 6
+    assert password_problem("123") is not None
+    assert password_problem("1234") is None
+    assert password_problem("123456") is None
+    assert password_problem("1234567") is not None
 
 
 def test_friendly_app_names_and_noise_domains():

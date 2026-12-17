@@ -12,7 +12,7 @@ from server import services
 from server.models import ChildRequest, Command, DailyUsage, Device, Event, User, now
 from tests.conftest import PW, Parent, bearer
 
-PW_VALID = "Thu-nghiem-10"
+PW_VALID = "Test10"
 
 
 # ---------------------------------------------------------------- xác thực & phiên
@@ -34,8 +34,8 @@ def login(c, login_, pw, **kw):
 
 
 def test_register_rejects_short_password(client):
-    r = register(client, "a@b.co", "short9ch", name="A")
-    assert r.status_code == 422 and "10 ký tự" in r.json()["detail"]
+    r = register(client, "a@b.co", "123", name="A")
+    assert r.status_code == 422 and "tối thiểu 4 ký tự" in r.json()["detail"]
 
 
 def test_register_with_short_username_and_no_name(client):
@@ -51,11 +51,11 @@ def test_register_with_short_username_and_no_name(client):
     [
         ("ab", PW_VALID, "không hợp lệ"),
         ("x y@z", PW_VALID, "không hợp lệ"),
-        ("tester2", "1234567890", "dễ đoán"),
-        ("tester3", "aaaaaaaaaa", "dễ đoán"),
+        ("tester2", "123", "tối thiểu 4 ký tự"),
+        ("tester3", "1234567", "tối đa 6 ký tự"),
     ],
 )
-def test_register_rejects_bad_login_or_weak_password(client, login_, pw, msg):
+def test_register_rejects_invalid_login_or_out_of_range_password(client, login_, pw, msg):
     r = register(client, login_, pw)
     assert r.status_code == 422 and msg in r.json()["detail"]
 

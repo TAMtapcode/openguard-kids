@@ -1,4 +1,4 @@
-"""Băm mật khẩu Argon2id, mã hoá AES-GCM, JWT, giới hạn tần suất (F5: mật khẩu tối thiểu 10 ký tự)."""
+"""Băm mật khẩu Argon2id, mã hoá AES-GCM, JWT, giới hạn tần suất."""
 from __future__ import annotations
 
 import hashlib
