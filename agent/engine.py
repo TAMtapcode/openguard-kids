@@ -133,11 +133,15 @@ class Engine:
         """Từ chối chính sách sai chữ ký, sai thiết bị hoặc phiên bản cũ hơn (chống phát lại)."""
         with self.lock:
             doc = env.get("policy", {})
-            if not self.policy_key or not verify(doc, env.get("sig", ""), self.policy_key):
+            if not isinstance(doc, dict) or not self.policy_key or not verify(doc, env.get("sig", ""), self.policy_key):
                 self.notify("integrity", "Chính sách không hợp lệ", "Máy từ chối một chính sách có chữ ký sai và tiếp tục dùng bản trước.")
                 log.warning("policy signature rejected")
                 return False
-            if doc.get("device_id") != self.cfg.device_id or (self.policy and doc["version"] < self.policy.version):
+            try:
+                doc_ver = int(doc["version"])
+            except (KeyError, TypeError, ValueError):
+                return False
+            if doc.get("device_id") != self.cfg.device_id or (self.policy and doc_ver < self.policy.version):
                 return False
             self.store.kv_set("policy_env", json.dumps(env))
             self.policy = Policy(doc)
@@ -792,9 +796,9 @@ class Engine:
 
     def _sync_loop(self):
         while not self._stop.is_set():
+            self._wake.clear()
             self.sync_once()
             self._wake.wait(self.cfg.heartbeat_interval)
-            self._wake.clear()
 
     def stop(self):
         self._stop.set()

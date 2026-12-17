@@ -170,7 +170,7 @@ class DnsProxy:
                 if rr.rtype in (QTYPE.A, QTYPE.AAAA):
                     reply.add_answer(RR(target, rr.rtype, rdata=rr.rdata, ttl=min(rr.ttl, 300)))
         except Exception:
-            reply.header.rcode = RCODE.SERVFAIL
+            pass
         return reply.pack()
 
     def forward(self, data: bytes) -> bytes:
