@@ -72,6 +72,10 @@ def test_child_page_validates_code_and_consent_before_enabling_install(root, tmp
     w.code_var.set("ABCD-2345-XYZ2-3456")
     assert "✓" in w.code_msg.cget("text") and str(w.nextbtn["state"]) == "disabled"      # chưa tích đồng ý
     w.ok_var.set(True); w.refresh_child()
+    assert str(w.nextbtn["state"]) == "disabled"      # chưa đặt PIN phụ huynh
+    w.pin_var.set("123")
+    assert str(w.nextbtn["state"]) == "disabled"
+    w.pin_var.set("1234")
     assert str(w.nextbtn["state"]) == "normal"
     w.toggle_advanced()
     assert "Địa chỉ máy của bố mẹ" in texts(w) and "Chỉ tài khoản" in "".join(x.cget("text") for x in widgets(w, "Radiobutton"))
@@ -84,7 +88,7 @@ def test_child_flow_installs_with_one_code(root, parent_pc, tmp_path):
     cs.paths.discovery_port = ps.paths.discovery_port
     w = Wizard(root, cs, cs.paths, sync=True)
     w.show_child()
-    w.code_var.set(child_code(ps)); w.ok_var.set(True); w.refresh_child()
+    w.code_var.set(child_code(ps)); w.pin_var.set("1234"); w.ok_var.set(True); w.refresh_child()
     button(w, "Cài đặt").invoke()
     assert "Đã cài xong cho Bin" in texts(w) and "chiếc lá xanh" in texts(w)
     assert cs.has("sc.exe", "start", "OpenGuardKids")
@@ -96,7 +100,7 @@ def test_child_flow_shows_friendly_error_for_forged_server(root, parent_pc, tmp_
     cs = FakeSystem(tmp_path / "child")
     w = Wizard(root, cs, cs.paths, sync=True)
     w.show_child()
-    w.code_var.set("ABCD-2345-AAAA-AAAA"); w.ok_var.set(True); w.server_var.set(f"127.0.0.1:{ps.paths.port}"); w.refresh_child()
+    w.code_var.set("ABCD-2345-AAAA-AAAA"); w.pin_var.set("1234"); w.ok_var.set(True); w.server_var.set(f"127.0.0.1:{ps.paths.port}"); w.refresh_child()
     button(w, "Cài đặt").invoke()
     assert "Chưa cài được" in texts(w) and "không khớp" in texts(w) and "hoàn tác" in texts(w)
     assert not cs.paths.install_dir.exists()
